@@ -44,11 +44,8 @@ html.com-3d main > .etapa {
 .etapa--hero {
   height: 100vh;
 }
-.etapa--salto {
-  height: 170vh;
-}
 .etapa--sobre {
-  height: 130vh;
+  height: 100vh;
 }
 /* depois da viagem, a primeira seção 2D começa com um respiro */
 html.com-3d #servicos {

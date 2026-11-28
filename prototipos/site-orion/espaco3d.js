@@ -524,15 +524,73 @@ addEventListener("pointermove", (e) => {
 
 // ---------- Rolagem suave (inércia) ----------
 const etapaHero = document.querySelector(".etapa--hero");
-const etapaSalto = document.querySelector(".etapa--salto");
 const etapaSobre = document.querySelector(".etapa--sobre");
-let progAlvo = 0;
-let prog = 0;
+
+// ---------- Navegação por cenas ----------
+// Um gesto para baixo no hero dispara o salto completo até "Sobre" (e um gesto para cima volta).
+// A rolagem fica travada só durante o salto, para o impulso do dedo não "atravessar camadas".
+const DURACAO_SALTO = 1900;
+let prog = 0; // 0 = hero, 1 = "Sobre"
+let cenaAtual = "hero";
+let salto = null;
+function topoSobre() {
+  return etapaSobre.offsetTop;
+}
+function saltar(para) {
+  if (salto) return;
+  const alvo = para === "sobre" ? 1 : 0;
+  cenaAtual = para;
+  salto = { de: prog, alvo, t0: performance.now(), dur: DURACAO_SALTO * Math.abs(alvo - prog) };
+  raiz.classList.add("travado");
+  scrollTo({ top: para === "sobre" ? topoSobre() : 0, behavior: "instant" });
+}
 function lerRolagem() {
-  const fim = etapaHero.offsetHeight + etapaSalto.offsetHeight;
-  progAlvo = Math.min(1, Math.max(0, scrollY / fim));
+  if (fase !== "viagem" || salto) return;
+  const ts = topoSobre();
+  if (cenaAtual === "hero" && scrollY > 24) {
+    // chegou lá embaixo direto (link do menu, por exemplo): não toca o salto
+    if (scrollY > ts + innerHeight * 0.5) {
+      cenaAtual = "sobre";
+      prog = 1;
+    } else {
+      saltar("sobre");
+    }
+  } else if (cenaAtual === "sobre" && scrollY < ts - 24) {
+    saltar("hero");
+  }
 }
 addEventListener("scroll", lerRolagem, { passive: true });
+// Links internos a partir do hero (ex.: "Ver o portfólio", menu): vão direto ao destino.
+document.addEventListener(
+  "click",
+  (ev) => {
+    const a = ev.target.closest('a[href^="#"]');
+    if (!a || fase !== "viagem") return;
+    const alvoEl = document.querySelector(a.getAttribute("href"));
+    if (!alvoEl) return;
+    const ts = topoSobre();
+    const destino = alvoEl.getBoundingClientRect().top + scrollY;
+    if (destino > ts + 10) {
+      // vai direto ao destino (sem rolagem suave, que passaria pelas cenas e dispararia saltos)
+      ev.preventDefault();
+      if (salto) return;
+      cenaAtual = "sobre";
+      prog = 1;
+      alvoEl.scrollIntoView({ behavior: "instant", block: "start" });
+      history.replaceState(null, "", a.getAttribute("href"));
+    } else if (destino <= 24 && cenaAtual === "sobre") {
+      ev.preventDefault();
+      saltar("hero");
+    } else if (Math.abs(destino - ts) < 30) {
+      // "Sobre": do hero, toca o salto; de outro lugar, vai direto para a cena
+      ev.preventDefault();
+      if (cenaAtual === "hero") saltar("sobre");
+      else if (!salto) scrollTo({ top: ts, behavior: "instant" });
+      history.replaceState(null, "", a.getAttribute("href"));
+    }
+  },
+  true
+);
 
 // ---------- Camadas HTML ancoradas na cena ----------
 const camadaHero = document.getElementById("camada-hero");
@@ -707,7 +765,14 @@ function quadro() {
       terminarMergulho();
     }
   } else {
-    prog += (progAlvo - prog) * (reduzido ? 1 : 0.075);
+    if (salto) {
+      const k = Math.min(1, (performance.now() - salto.t0) / Math.max(1, salto.dur));
+      prog = salto.de + (salto.alvo - salto.de) * k;
+      if (k >= 1) {
+        salto = null;
+        raiz.classList.remove("travado");
+      }
+    }
     const e = suave(prog);
     camera.position.copy(caminho.getPoint(e));
     alvoAtual.lerpVectors(ALVO_H, ALVO_S, suave(Math.min(1, Math.max(0, (prog - 0.1) / 0.8))));
