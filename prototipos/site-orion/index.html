@@ -22,7 +22,10 @@
         var calmo = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
         var tresD = webgl && !calmo && location.search.indexOf("2d") < 0;
         raiz.classList.add(tresD ? "com-3d" : "sem-3d");
-        if (tresD) raiz.classList.add("travado", "com-abertura", "hero-3d-visivel");
+        if (tresD) {
+          raiz.classList.add("travado", "com-abertura", "hero-3d-visivel");
+          if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+        }
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -544,14 +544,49 @@ function saltar(para) {
   raiz.classList.add("travado");
   scrollTo({ top: para === "sobre" ? topoSobre() : 0, behavior: "instant" });
 }
+function irParaSobreDireto() {
+  cenaAtual = "sobre";
+  prog = 1;
+  raiz.classList.remove("travado");
+}
+let toqueY = null;
+let toqueUsado = false;
+function gesto(direcao) {
+  // direcao: +1 = quer descer, -1 = quer subir
+  if (fase !== "viagem" || salto) return;
+  if (cenaAtual === "hero" && direcao > 0) saltar("sobre");
+  else if (cenaAtual === "sobre" && direcao < 0 && scrollY <= topoSobre() + 4) saltar("hero");
+}
+addEventListener("wheel", (e) => {
+  if (Math.abs(e.deltaY) > 3) gesto(Math.sign(e.deltaY));
+}, { passive: true });
+addEventListener("touchstart", (e) => {
+  toqueY = e.touches[0].clientY;
+  toqueUsado = false;
+}, { passive: true });
+addEventListener("touchmove", (e) => {
+  if (toqueY == null || toqueUsado) return;
+  const dy = toqueY - e.touches[0].clientY; // dedo para cima = quer descer
+  if (Math.abs(dy) > 36) {
+    toqueUsado = true;
+    gesto(Math.sign(dy));
+  }
+}, { passive: true });
+addEventListener("touchend", () => {
+  toqueY = null;
+});
+addEventListener("keydown", (e) => {
+  if (["ArrowDown", "PageDown", " "].includes(e.key) && cenaAtual === "hero") gesto(1);
+  if (["ArrowUp", "PageUp"].includes(e.key) && cenaAtual === "sobre") gesto(-1);
+});
+
 function lerRolagem() {
   if (fase !== "viagem" || salto) return;
   const ts = topoSobre();
   if (cenaAtual === "hero" && scrollY > 24) {
     // chegou lá embaixo direto (link do menu, por exemplo): não toca o salto
     if (scrollY > ts + innerHeight * 0.5) {
-      cenaAtual = "sobre";
-      prog = 1;
+      irParaSobreDireto();
     } else {
       saltar("sobre");
     }
@@ -574,8 +609,7 @@ document.addEventListener(
       // vai direto ao destino (sem rolagem suave, que passaria pelas cenas e dispararia saltos)
       ev.preventDefault();
       if (salto) return;
-      cenaAtual = "sobre";
-      prog = 1;
+      irParaSobreDireto();
       alvoEl.scrollIntoView({ behavior: "instant", block: "start" });
       history.replaceState(null, "", a.getAttribute("href"));
     } else if (destino <= 24 && cenaAtual === "sobre") {
@@ -708,7 +742,8 @@ function terminarMergulho() {
   fase = "viagem";
   ajustarLogoRetrato();
   if (window.OrionSite) window.OrionSite.revelar();
-  raiz.classList.remove("travado");
+  scrollTo({ top: 0, behavior: "instant" });
+  raiz.classList.add("travado"); // no hero, a página só anda pelo gesto (salto)
   raiz.classList.add("pronto");
   lerRolagem();
   const t0 = performance.now();
@@ -737,8 +772,17 @@ document.addEventListener("visibilitychange", () => {
 const INCL_Y = -0.14;
 const INCL_X = -0.1;
 
+let errosQuadro = 0;
 function quadro() {
   if (!visivelAba) return;
+  try {
+    desenharQuadro();
+  } catch (erro) {
+    if (errosQuadro++ < 3) console.error("[ORION 3D]", erro);
+  }
+  requestAnimationFrame(quadro);
+}
+function desenharQuadro() {
   const dt = Math.min(relogio.getDelta(), 0.05);
   const t = relogio.elapsedTime;
   ceu.material.uniforms.uTempo.value = t;
@@ -770,7 +814,7 @@ function quadro() {
       prog = salto.de + (salto.alvo - salto.de) * k;
       if (k >= 1) {
         salto = null;
-        raiz.classList.remove("travado");
+        raiz.classList.toggle("travado", cenaAtual === "hero");
       }
     }
     const e = suave(prog);
@@ -843,16 +887,20 @@ function quadro() {
 
   pularQuadro = fundoSite >= 1 ? !pularQuadro : false;
   if (!pularQuadro) renderer.render(cena, camera);
-  requestAnimationFrame(quadro);
 }
 
 // ---------- Tamanho da tela ----------
 let esperaTamanho;
+let ultimoTamanho = { w: innerWidth, h: innerHeight };
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight, false);
   posicionarPortal();
+  const mudouLargura = innerWidth !== ultimoTamanho.w;
+  const mudouAltura = Math.abs(innerHeight - ultimoTamanho.h) > 140; // ignora a barra de endereço
+  if (!mudouLargura && !mudouAltura) return;
+  ultimoTamanho = { w: innerWidth, h: innerHeight };
   clearTimeout(esperaTamanho);
   esperaTamanho = setTimeout(montarParticulas, 250);
 });
